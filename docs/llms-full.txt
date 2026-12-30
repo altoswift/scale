@@ -1,0 +1,646 @@
+# AltoScale Documentation
+
+Generate type scales and spacing grids, infer ratios and check design values in Swift.
+
+- Derive a family of text sizes from a body size and a ratio.
+- Build a fixed grid, a Fibonacci sequence or interleaved scales.
+- Estimate a modular scale from existing measurements.
+- Find inconsistent values and suggest or apply corrections.
+
+Requires Swift 6.0 or later. Supports Linux, macOS 13, iOS 16, tvOS 16,
+watchOS 9 and visionOS 1 or later. No package dependencies.
+
+## When to use it
+
+Use AltoScale to choose the numbers behind a design system. For example,
+a base of 16 and a ratio of 1.25 give a caption of 12.8, a subheading of
+20 and a title of 25. On Apple platforms, use these sizes as inputs to
+Dynamic Type so the reader can still choose a comfortable text size.
+
+## Installation
+
+AltoScale has no tagged release yet. Until 0.1.0 is published, depend on the
+`main` branch.
+
+In Xcode, choose File → Add Package Dependencies, paste
+`https://github.com/altoswift/scale.git`, select the `main` branch and add
+`AltoScale` to your target.
+
+For a Swift package, add the dependency and product in `Package.swift`.
+Set the deployment target for each platform you support. A new macOS
+package may default to an earlier version, so include `.macOS(.v13)` or later.
+
+```swift
+platforms: [.macOS(.v13), .iOS(.v16)],
+dependencies: [
+    .package(url: "https://github.com/altoswift/scale.git", branch: "main")
+],
+targets: [
+    .target(name: "MyApp", dependencies: [
+        .product(name: "AltoScale", package: "scale")
+    ])
+]
+```
+
+To work on AltoScale alongside your app, clone it next to your package and
+use `.package(path: "../scale")` instead.
+
+## Examples
+
+### Size a heading and its surrounding space
+
+```swift
+import AltoScale
+
+let type = try Scale.majorThird(base: 16)
+let spacing = try Scale.linear(increment: 4)
+
+let heading = type[2]                      // 25
+let padding = spacing[3]                   // 12
+let sizes = type.values(in: -1...2)        // [12.8, 16, 20, 25]
+let step = try type.step(of: 24)           // 2
+let aligned = try type.snap(19.8)          // 20
+```
+
+Every scale accepts signed indices. Use `steps(in:)` to retain each index
+alongside its value. This sequence evaluates each step as you read it.
+
+| Factory | Values at steps 0 through 4 |
+| --- | --- |
+| `try Scale.modular(base: 16, ratio: .majorThird)` | 16, 20, 25, 31.25, 39.0625 |
+| `try Scale.linear(increment: 4)` | 0, 4, 8, 12, 16 |
+| `try Scale.fibonacci(multiplier: 4)` | 0, 4, 4, 8, 12 |
+| `try Scale.strands(bases: [10, 12], ratio: 2)` | 10, 12, 20, 24, 40 |
+
+### Recover a scale from a design
+
+```swift
+import AltoScale
+
+let samples = [15.9, 20.1, 24.8, 31.5]
+let inferred = try Scale.guess(from: samples)
+// Base ≈ 15.995, ratio .majorThird
+
+let canonical = try inferred.withBase(16)
+let normalized = try ScaleGuesser().align(samples, to: canonical)
+// [16, 20, 25, 31.25]
+```
+
+Check the proposed ratio before applying it. Missing sizes and outliers
+can move the estimate.
+
+### Check a spacing grid
+
+```swift
+import AltoScale
+
+let grid = try Scale.linear(increment: 8)
+let linter = ScaleLinter(scale: grid, tolerance: 0.5)
+let report = try linter.lint([8, 15, 24.2])
+for entry in report where !entry.isValid {
+    print(entry.original, "→", entry.suggested)  // 15.0 → 16.0
+}
+let corrected = try linter.fix([8, 15, 0, 24.2])  // [8, 16, 0, 24]
+```
+
+## Behaviour and limits
+
+| Area | Behaviour |
+| --- | --- |
+| Ratios | Choose from 13 decimal presets or pass a literal such as `1.27`. Wrap a computed multiplier in `Ratio(value)`. |
+| Rounding | Modular lookup rounds the logarithmic position. Between 16 and 20 the boundary is about 17.889, so 17.9 snaps to 20. |
+| Interleaving | Bases are sorted within each cycle. Values can decrease at the boundary between cycles. |
+| Inference | Guessing requires two distinct positive values and assumes consecutive steps after sorting. |
+| Corrections | Linting skips nonpositive values. Fixing preserves them and snaps all positive values, including those within tolerance. |
+| Precision | Sizes use `Double`. Extreme indices can produce zero or infinity. Throwing operations report invalid inputs through `ScaleError`. |
+
+# Choosing a scale
+
+Choose a progression based on how adjacent sizes relate to each other.
+
+## Proportional typography
+
+A `ModularScale` multiplies its base by the ratio raised to each signed step. Use a ratio between zero and one to make the sequence descend. A ratio of one has no inverse and throws an error. The thirteen presets match the decimal ratios of Alto Scale for PHP. For a more precise value, supply a custom ratio such as `Ratio(4.0 / 3.0)`.
+
+```swift
+import AltoScale
+
+let type = try Scale.majorThird(base: 16)
+let headings = try type.shifted(by: 2)
+let isRelated = type.areHarmonic(16, 25)  // true
+```
+
+The shifted scale starts at 25. Two positive values are harmonic if their ratio is a whole power of the scale ratio within the specified step tolerance.
+
+The inverse rounds logarithmic positions to integers with ties away from zero. The boundary between 16 and 20 is their geometric mean, about 17.889. A value of 17.9 therefore snaps to 20. Inverse lookup requires a positive input.
+
+## Fixed spacing and integer rhythms
+
+A `LinearScale` adds a positive increment to a finite base. It supports negative inputs and rounds half steps away from step zero.
+
+A `FibonacciScale` starts with 0, 1, 1, 2, 3, 5 before multiplication. Negative indices alternate signs. Inverse lookup uses a logarithmic approximation. Inputs below the multiplier map to zero, and the repeated first positive value maps to step two.
+
+## Multiple bases
+
+A `MultiStrandScale` sorts the unique positive bases and visits each once per cycle. The ratio must exceed one. The last base can exceed the first base of the next cycle. For example, bases 16 and 24 at ratio 1.25 give 16, 24, 20, 30, 25. Use a largest base smaller than the first base times the ratio for strictly increasing cycles.
+
+For a positive input, each strand nominates its logarithmically rounded candidate. The smallest absolute difference wins, with ties going to the smaller base. Nonpositive inputs return step zero.
+
+## Numerical limits
+
+All scales use `Double`. The subscript can produce zero or infinity outside the representable range. Check `isFinite` when working with extreme indices. Throwing operations reject nonfinite inputs. An inverse position outside the range of `Int` throws `ScaleError.outOfRange`. Use the lazy step sequence for large intervals and reserve the array-producing method for ranges that fit in memory.
+
+# Working with ratios
+
+Choose how quickly sizes grow, then derive related scales without changing the original.
+
+## Compare proportions
+
+A small ratio keeps adjacent sizes close. A larger ratio increases the difference
+between headings and body text. Compare the same range before picking a preset.
+
+```swift
+import AltoScale
+
+let body = try Scale.majorThird(base: 16)
+let compact = try body.withRatio(.majorSecond)
+let titles = try body.shifted(by: 2)
+
+print(body.values(in: 0...2))     // [16.0, 20.0, 25.0]
+print(compact.values(in: 0...2))  // [16.0, 18.0, 20.25]
+print(titles[0])                  // 25.0
+```
+
+A shift keeps the ratio. Changing the base keeps the same spacing between
+steps in proportional terms. For example, `try body.withBase(20)` starts at
+the original first step.
+
+## Select a preset or supply a multiplier
+
+`Ratio.presets` lists all thirteen named multipliers from smallest to largest.
+The preset values match the decimal constants used by Alto Scale for PHP.
+The perfect fourth uses 1.333. For a calculated multiplier use
+`Ratio(4.0 / 3.0)`. Even a small difference compounds over many steps.
+
+```swift
+import AltoScale
+
+let descending = try Scale.modular(base: 25, ratio: 0.8)
+let related = descending.areHarmonic(25, 16)  // true
+```
+
+The two sizes are two steps apart. Harmonic comparison measures distance
+from a whole number of steps. A pair can be harmonic even when neither
+size occurs on your scale. To check a size against a particular base, use
+`ScaleLinter`.
+
+# Inferring a scale
+
+Estimate the base and ratio behind a set of existing measurements.
+
+## Start with consecutive sizes
+
+```swift
+import AltoScale
+
+let sizes = [15.9, 20.1, 24.8, 31.5]
+let inferred = try Scale.guess(from: sizes)
+print(inferred.base)         // About 15.995
+print(inferred.ratio.value)  // 1.25
+```
+
+`ScaleGuesser` keeps each positive size once, sorts the samples and averages
+the ratios of neighboring pairs. It chooses the closest preset within the
+ratio tolerance, which defaults to 0.05. It then estimates each sample's
+step relative to the smallest sample and averages the implied bases.
+
+Provide at least two distinct positive sizes. If the only samples are 16
+and 25, the guesser treats them as neighbors. Including 20 reveals the
+intermediate step and gives a ratio of 1.25.
+
+## Keep a custom ratio
+
+```swift
+import AltoScale
+
+let guesser = ScaleGuesser(tolerance: 0.01)
+let type = try guesser.guess(from: [10, 14, 19.6])
+let sizes = try guesser.align([10, 13.9, 19.7], to: type)
+```
+
+The closest preset to 1.4 is 1.414, outside the tolerance. The inferred
+scale keeps the measured multiplier. Passing it to the alignment operation
+keeps the original estimate even as new measurements arrive.
+
+# Checking a design
+
+Report inconsistent values and decide which corrections to apply.
+
+## Check a known grid
+
+```swift
+import AltoScale
+
+let grid = try Scale.linear(increment: 8)
+let linter = ScaleLinter(scale: grid, tolerance: 0.5)
+let sizes = [8.0, 15, 0, 24.2]
+let entries = try linter.lint(sizes)
+let changes = entries.filter { !$0.isValid }
+let corrected = try linter.fix(sizes)
+```
+
+The report contains three entries. Linting skips the zero and keeps the
+positive inputs in their original order. Only 15 falls outside the tolerance.
+
+| Original | Suggested | Step | Absolute deviation | Valid |
+| --- | --- | --- | --- | --- |
+| 8 | 8 | 1 | 0 | Yes |
+| 15 | 16 | 2 | 1 | No |
+| 24.2 | 24 | 3 | 0.2 | Yes |
+
+Use the report for a review screen. Each `ScaleDeviation` includes the
+original and suggested value. The batch correction snaps every positive
+input, even one within tolerance. It preserves zero and negative values,
+so the corrected array is `[8, 16, 0, 24]`.
+
+## Separate ratio matching from size tolerance
+
+`ScaleLinter` measures absolute differences in the units of the input.
+A deviation equal to the tolerance is valid. Omit the scale to infer a
+modular scale for each batch. By default the guesser uses the linter's
+tolerance as its ratio threshold. Supply a separate guesser to control
+the two tolerances independently.
+
+```swift
+import AltoScale
+
+let linter = ScaleLinter(tolerance: 0.5, guesser: ScaleGuesser(tolerance: 0.01))
+let report = try linter.lint([10, 14, 19.6])
+```
+
+# API Reference
+
+Every public type of the AltoScale module, in the order of the documentation landing page. Members are grouped by kind, in source order.
+
+## Scale
+
+```swift
+enum Scale
+```
+
+Creates immutable scales for typography, spacing and grids.
+
+### Static
+
+- `static func modular(base: Double = 1, ratio: Ratio = .perfectFifth) throws(ScaleError) -> ModularScale`
+  Creates a geometric progression. Ratios between zero and one give descending scales.
+- `static func linear(base: Double = 0, increment: Double = 8) throws(ScaleError) -> LinearScale`
+  Creates an arithmetic progression with a positive increment.
+- `static func fibonacci(multiplier: Double = 1) throws(ScaleError) -> FibonacciScale`
+  Multiplies the Fibonacci sequence by a positive factor.
+- `static func strands(bases: [Double], ratio: Ratio = .majorThird) throws(ScaleError) -> MultiStrandScale`
+  Interleaves positive bases in ascending order, repeating each cycle at the given ratio.
+- `static func majorThird(base: Double = 1) throws(ScaleError) -> ModularScale`
+  Creates a modular scale with a ratio of 1.25.
+- `static func perfectFifth(base: Double = 1) throws(ScaleError) -> ModularScale`
+  Creates a modular scale with a ratio of 1.5.
+- `static func golden(base: Double = 1) throws(ScaleError) -> ModularScale`
+  Creates a modular scale with a ratio of 1.618.
+- `static func guess(from values: [Double]) throws(ScaleError) -> ModularScale`
+  Estimates a modular scale from two or more distinct positive values.
+
+## ScaleProtocol
+
+```swift
+protocol ScaleProtocol : Sendable
+```
+
+A progression indexed by signed integer steps.
+
+Direct evaluations use floating-point arithmetic and may overflow or
+underflow at extreme steps. Inverse lookup reports unrepresentable indices.
+
+Conforms to: Sendable.
+
+### Properties
+
+- `subscript(step: Int) -> Double { get }`
+  Evaluates a single step.
+
+### Methods
+
+- `func step(of value: Double) throws(ScaleError) -> Int`
+  Locates a value using the scale's rounding rule.
+- `func callAsFunction(_ step: Int) -> Double`
+  Evaluates a single step using function syntax.
+- `func snap(_ value: Double) throws(ScaleError) -> Double`
+  Returns the value of the step selected by inverse lookup.
+- `func values(in range: ClosedRange<Int>) -> [Double]`
+  Returns values in step order, including both endpoints.
+- `func steps(in range: ClosedRange<Int>) -> some Sequence<(step: Int, value: Double)>`
+  Lazily pairs each signed step with its value, including both endpoints.
+
+## Ratio
+
+```swift
+struct Ratio
+```
+
+A named or custom multiplier. Scales validate the multiplier when constructed.
+
+Named ratios use the same decimal values as Alto Scale for PHP.
+
+Conforms to: Equatable, ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral, Hashable, Sendable.
+
+### Initializers
+
+- `init(_ value: Double)`
+  Wraps a custom multiplier.
+- `init(floatLiteral value: Double)`
+  Creates a ratio from a decimal literal.
+- `init(integerLiteral value: Int)`
+  Creates a ratio from an integer literal.
+
+### Properties
+
+- `let value: Double`
+  The multiplier used for each step.
+
+### Static
+
+- `static let minorSecond: Ratio`
+  Minor second (1.067).
+- `static let majorSecond: Ratio`
+  Major second (1.125).
+- `static let minorThird: Ratio`
+  Minor third (1.200).
+- `static let majorThird: Ratio`
+  Major third (1.250).
+- `static let perfectFourth: Ratio`
+  Perfect fourth (1.333).
+- `static let augmentedFourth: Ratio`
+  Augmented fourth (1.414).
+- `static let perfectFifth: Ratio`
+  Perfect fifth (1.500).
+- `static let minorSixth: Ratio`
+  Minor sixth (1.600).
+- `static let goldenRatio: Ratio`
+  Golden ratio (1.618).
+- `static let majorSixth: Ratio`
+  Major sixth (1.667).
+- `static let minorSeventh: Ratio`
+  Minor seventh (1.778).
+- `static let majorSeventh: Ratio`
+  Major seventh (1.875).
+- `static let octave: Ratio`
+  Octave (2.000).
+- `static let presets: [Ratio]`
+  All named ratios in increasing order.
+
+## ModularScale
+
+```swift
+struct ModularScale
+```
+
+A geometric progression with a positive base at step zero.
+
+Conforms to: Equatable, Hashable, ScaleProtocol, Sendable.
+
+### Initializers
+
+- `init(base: Double = 1, ratio: Ratio = .perfectFifth) throws(ScaleError)`
+  Creates a scale with a positive ratio other than one.
+
+### Properties
+
+- `let base: Double`
+  The value at step zero.
+- `let ratio: Ratio`
+  The multiplier between successive steps.
+- `subscript(step: Int) -> Double { get }`
+  Returns the base multiplied by the ratio raised to the given step.
+
+### Methods
+
+- `func step(of value: Double) throws(ScaleError) -> Int`
+  Rounds the logarithmic position to the closest integer, breaking ties away from zero.
+- `func areHarmonic(_ a: Double, _ b: Double, epsilon: Double = 0.001) -> Bool`
+  Tests whether two positive values are separated by a whole number of steps within epsilon.
+- `func withBase(_ base: Double) throws(ScaleError) -> ModularScale`
+  Returns a scale with the same ratio and a new base.
+- `func withRatio(_ ratio: Ratio) throws(ScaleError) -> ModularScale`
+  Returns a scale with the same base and a new ratio.
+- `func shifted(by steps: Int) throws(ScaleError) -> ModularScale`
+  Moves step zero to the specified step of the original scale.
+
+## LinearScale
+
+```swift
+struct LinearScale
+```
+
+An arithmetic progression with a constant positive increment.
+
+Conforms to: Equatable, Hashable, ScaleProtocol, Sendable.
+
+### Initializers
+
+- `init(base: Double = 0, increment: Double = 8) throws(ScaleError)`
+  Creates a scale with a finite base and positive increment.
+
+### Properties
+
+- `let base: Double`
+  The value at step zero, which can be negative.
+- `let increment: Double`
+  The distance between successive steps.
+- `subscript(step: Int) -> Double { get }`
+  Adds the given number of increments to the base.
+
+### Methods
+
+- `func step(of value: Double) throws(ScaleError) -> Int`
+  Rounds the signed distance from the base in increments, breaking ties away from zero.
+
+## FibonacciScale
+
+```swift
+struct FibonacciScale
+```
+
+The Fibonacci sequence multiplied by a positive constant.
+
+Negative indices follow F(−n) = (−1)^(n+1) F(n).
+
+Conforms to: Equatable, Hashable, ScaleProtocol, Sendable.
+
+### Initializers
+
+- `init(multiplier: Double = 1) throws(ScaleError)`
+  Creates a scaled Fibonacci sequence.
+
+### Properties
+
+- `let multiplier: Double`
+  The value at steps one and two.
+- `subscript(step: Int) -> Double { get }`
+  Evaluates the signed Fibonacci number, with integer arithmetic through step 93.
+
+### Methods
+
+- `func step(of value: Double) throws(ScaleError) -> Int`
+  Approximates the inverse using the logarithm of the normalized value.
+
+  Inputs below the multiplier map to zero. The first repeated value maps to step two.
+
+## MultiStrandScale
+
+```swift
+struct MultiStrandScale
+```
+
+A sequence of interleaved modular scales sharing a ratio.
+
+Each cycle visits every base in ascending order. Values can decrease
+between cycles when the largest base exceeds the next cycle's first value.
+
+Conforms to: Equatable, Hashable, ScaleProtocol, Sendable.
+
+### Initializers
+
+- `init(bases: [Double], ratio: Ratio = .majorThird) throws(ScaleError)`
+  Discards nonpositive bases and duplicates. Requires a ratio greater than one.
+
+### Properties
+
+- `let bases: [Double]`
+  The sorted, distinct positive bases in one cycle.
+- `let ratio: Ratio`
+  The multiplier between cycles.
+- `subscript(step: Int) -> Double { get }`
+  Evaluates a strand, wrapping negative steps into preceding cycles.
+
+### Methods
+
+- `func step(of value: Double) throws(ScaleError) -> Int`
+  Compares the logarithmically rounded candidate from each strand by absolute distance.
+
+  Nonpositive values map to step zero. Ties favor the smaller base.
+
+## ScaleGuesser
+
+```swift
+struct ScaleGuesser
+```
+
+Estimates a modular scale by averaging ratios between neighboring values.
+
+Missing steps and outliers can bias the estimate. Inspect the base and ratio
+before using the inferred scale to change a design.
+
+Conforms to: Sendable.
+
+### Initializers
+
+- `init(tolerance: Double = 0.05)`
+  Configures the tolerance for matching named ratios, validated during inference.
+
+### Properties
+
+- `let tolerance: Double`
+  Maximum absolute distance from a named ratio.
+
+### Methods
+
+- `func guess(from values: [Double]) throws(ScaleError) -> ModularScale`
+  Sorts distinct positive inputs and estimates the ratio, then averages implied bases.
+- `func align(_ values: [Double], to scale: (any ScaleProtocol)? = nil) throws(ScaleError) -> [Double]`
+  Snaps positive values to a supplied or inferred scale and preserves other values in order.
+
+## ScaleLinter
+
+```swift
+struct ScaleLinter
+```
+
+Checks design values against an explicit or inferred scale.
+
+Conforms to: Sendable.
+
+### Initializers
+
+- `init(scale: (any ScaleProtocol)? = nil, tolerance: Double = 0.05, guesser: ScaleGuesser? = nil)`
+  Configures the reference and tolerance. By default inference uses the same tolerance as linting.
+
+### Properties
+
+- `let scale: (any ScaleProtocol)?`
+  The reference scale, or nil to infer one for each input series.
+- `let tolerance: Double`
+  The largest valid deviation in the units of the input.
+- `let guesser: ScaleGuesser`
+  The ratio matching policy used when the reference scale is omitted.
+
+### Methods
+
+- `func lint(_ values: [Double]) throws(ScaleError) -> [ScaleDeviation]`
+  Reports each positive input in order. Nonpositive values are skipped even for linear scales.
+- `func fix(_ values: [Double]) throws(ScaleError) -> [Double]`
+  Snaps every positive input, including those within tolerance. Keeps other values unchanged.
+
+## ScaleDeviation
+
+```swift
+struct ScaleDeviation
+```
+
+A comparison between one input and its suggested scale value.
+
+Conforms to: Equatable, Sendable.
+
+### Properties
+
+- `let original: Double`
+  The original positive input.
+- `let suggested: Double`
+  The corresponding scale value.
+- `let step: Int`
+  The signed index of the suggestion.
+- `var deviation: Double { get }`
+  Absolute difference in the units of the input.
+- `let isValid: Bool`
+  Whether the deviation is within the inclusive tolerance.
+
+## ScaleError
+
+```swift
+enum ScaleError
+```
+
+A validation or numerical failure during scale construction, lookup or analysis.
+
+Conforms to: Equatable, Error, Hashable, Sendable.
+
+### Cases
+
+- `case nonFinite`
+  A parameter or input was infinite or NaN.
+- `case invalidBase`
+  A modular base must be positive.
+- `case invalidRatio`
+  The ratio must be positive and different from one, or greater than one for strands.
+- `case invalidIncrement`
+  A linear increment must be positive.
+- `case invalidMultiplier`
+  A Fibonacci multiplier must be positive.
+- `case noPositiveBases`
+  Interleaving requires at least one positive base.
+- `case nonPositiveValue`
+  A modular lookup requires a positive input.
+- `case invalidTolerance`
+  Analysis requires a nonnegative tolerance.
+- `case insufficientValues`
+  Guessing requires at least two distinct positive inputs.
+- `case outOfRange`
+  A computed index or result could not be represented.

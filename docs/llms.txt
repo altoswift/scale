@@ -1,0 +1,27 @@
+# AltoScale
+
+> Generate type scales and spacing grids, infer ratios and check design values in Swift.
+
+For Swift 6.0 or later, add `.package(url: "https://github.com/altoswift/scale.git", branch: "main")` and depend on the `AltoScale` product. Import `AltoScale` and start with `try Scale.majorThird(base: 16)`.
+
+## Docs
+
+- [Choosing a scale](https://github.com/altoswift/scale/blob/main/Sources/AltoScale/AltoScale.docc/Progressions.md): Choose a progression based on how adjacent sizes relate to each other.
+- [Working with ratios](https://github.com/altoswift/scale/blob/main/Sources/AltoScale/AltoScale.docc/Ratios.md): Choose how quickly sizes grow, then derive related scales without changing the original.
+- [Inferring a scale](https://github.com/altoswift/scale/blob/main/Sources/AltoScale/AltoScale.docc/Inference.md): Estimate the base and ratio behind a set of existing measurements.
+- [Checking a design](https://github.com/altoswift/scale/blob/main/Sources/AltoScale/AltoScale.docc/Analysis.md): Report inconsistent values and decide which corrections to apply.
+- [Full documentation](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt): installation, examples, 4 guides and the public API reference
+
+## API
+
+- [Scale](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#scale): Creates immutable scales for typography, spacing and grids.
+- [ScaleProtocol](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#scaleprotocol): A progression indexed by signed integer steps.
+- [Ratio](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#ratio): A named or custom multiplier. Scales validate the multiplier when constructed.
+- [ModularScale](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#modularscale): A geometric progression with a positive base at step zero.
+- [LinearScale](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#linearscale): An arithmetic progression with a constant positive increment.
+- [FibonacciScale](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#fibonacciscale): The Fibonacci sequence multiplied by a positive constant.
+- [MultiStrandScale](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#multistrandscale): A sequence of interleaved modular scales sharing a ratio.
+- [ScaleGuesser](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#scaleguesser): Estimates a modular scale by averaging ratios between neighboring values.
+- [ScaleLinter](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#scalelinter): Checks design values against an explicit or inferred scale.
+- [ScaleDeviation](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#scaledeviation): A comparison between one input and its suggested scale value.
+- [ScaleError](https://github.com/altoswift/scale/blob/main/docs/llms-full.txt#scaleerror): A validation or numerical failure during scale construction, lookup or analysis.
