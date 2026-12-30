@@ -2,7 +2,7 @@
 
 > Generate type scales and spacing grids, infer ratios and check design values in Swift.
 
-For Swift 6.0 or later, add `.package(url: "https://github.com/altoswift/scale.git", branch: "main")` and depend on the `AltoScale` product. Import `AltoScale` and start with `try Scale.majorThird(base: 16)`.
+For Swift 6.0 or later, add `.package(url: "https://github.com/altoswift/scale.git", .upToNextMinor(from: "0.1.0"))` and depend on the `AltoScale` product. Import `AltoScale` and start with `try Scale.majorThird(base: 16)`.
 
 ## Docs
 

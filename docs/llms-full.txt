@@ -19,21 +19,14 @@ Dynamic Type so the reader can still choose a comfortable text size.
 
 ## Installation
 
-AltoScale has no tagged release yet. Until 0.1.0 is published, depend on the
-`main` branch.
-
-In Xcode, choose File → Add Package Dependencies, paste
-`https://github.com/altoswift/scale.git`, select the `main` branch and add
-`AltoScale` to your target.
-
-For a Swift package, add the dependency and product in `Package.swift`.
-Set the deployment target for each platform you support. A new macOS
-package may default to an earlier version, so include `.macOS(.v13)` or later.
+Add the following dependency and product in `Package.swift`. The version
+range accepts patches in the 0.1 series. Before 1.0, a minor release may
+change the API. For a local checkout, use `.package(path: "../scale")`.
 
 ```swift
 platforms: [.macOS(.v13), .iOS(.v16)],
 dependencies: [
-    .package(url: "https://github.com/altoswift/scale.git", branch: "main")
+    .package(url: "https://github.com/altoswift/scale.git", .upToNextMinor(from: "0.1.0"))
 ],
 targets: [
     .target(name: "MyApp", dependencies: [
@@ -42,8 +35,8 @@ targets: [
 ]
 ```
 
-To work on AltoScale alongside your app, clone it next to your package and
-use `.package(path: "../scale")` instead.
+Set the deployment target for each platform you support. A new macOS
+package may default to an earlier version, so include `.macOS(.v13)` or later.
 
 ## Examples
 
