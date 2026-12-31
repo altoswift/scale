@@ -3,7 +3,7 @@
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [0.1.0] - 2026-12-31
 
 ### Added
 
@@ -16,3 +16,5 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Typed errors for invalid inputs and unrepresentable lookup results.
 - Four DocC guides, a generated Markdown reference and compatibility tests
   against Alto Scale for PHP.
+
+[0.1.0]: https://github.com/altoswift/scale/releases/tag/0.1.0
